@@ -135,6 +135,9 @@ input:focus-visible,select:focus-visible{outline-offset:0}
 #ytres .mrow .cov,#jmres .mrow .cov{grid-row:1 / 3}
 #ytres .t,#jmres .t{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .acts{grid-column:2;display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 4px}
+#moved{position:fixed;left:12px;right:12px;bottom:12px;z-index:90;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:linear-gradient(135deg,#3b2377,#150d26);border:1px solid var(--line);border-radius:16px;padding:14px 16px;box-shadow:0 12px 40px #000c}
+#moved .txt{flex:1 1 220px;min-width:0}
+#moved .btn{margin:0}
 #pfr{margin:0 0 16px}#ytbox{margin-bottom:12px}
 @media (max-width:760px){#ytp{bottom:150px;left:8px;right:8px;width:auto;height:200px}}
 @media (max-width:1100px){body{grid-template-columns:300px 1fr}#np{display:none}}
@@ -276,6 +279,7 @@ input:focus-visible,select:focus-visible{outline-offset:0}
   <input type="range" id="vol" min="0" max="1" step="0.05" value="0.8" aria-label="Ses">
 </footer>
 <div id="ytp" class="hidden"><button id="ytx" aria-label="Kapat">✕</button><div id="ytf"></div></div>
+<div id="moved"><div class="txt"><b>Artık burada değiliz.</b><div class="msg">Amethyst yeni adresine taşındı.</div></div><a class="btn" href="https://amethyst-2b7ac.web.app/">Yeni Amethyst'e git →</a><button class="del" id="movedx" aria-label="Kapat">✕</button></div>
 <audio id="audio" preload="none"></audio>
 
 <dialog id="ask"><h2 id="ask-t"></h2><input type="text" id="ask-i" class="hidden"><div class="row3"><button class="btn" id="ask-ok">Tamam</button><button class="btn ghost" id="ask-no">İptal</button></div></dialog>
@@ -343,6 +347,7 @@ function toast(text, err) {
 // Phone: the upload form opens as a popup from the music button in the header
 $("upbtn").onclick = () => { document.body.classList.add("upopen"); history.pushState({ up: 1 }, ""); };
 const closeUp = () => { if (document.body.classList.contains("upopen")) { if (history.state && history.state.up) history.back(); else document.body.classList.remove("upopen"); } };
+$("movedx").onclick = () => $("moved").classList.add("hidden");
 $("upx").onclick = closeUp; $("upback").onclick = closeUp;
 window.addEventListener("popstate", () => document.body.classList.remove("upopen"));
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -396,7 +401,7 @@ onAuthStateChanged(auth, user => {
   ["app", "upbox", "minebox", "plbox", "invbox", "avatar", "c-days", "upbtn"].forEach(i => $(i).classList.toggle("hidden", !user));
   $("auth").classList.toggle("hidden", !!user);
   document.body.classList.toggle("out", !user); spent = 0; lastTick = 0; $("apkbox").classList.toggle("hidden", !!user || !webOnly);
-  unsubs.forEach(u => u()); unsubs = []; pub = []; mine = []; likes = new Set(); friends = new Set(); pls = []; people = []; ytSaved = []; inv = []; outg = new Set();
+  unsubs.forEach(u => u()); unsubs = []; pub = []; mine = []; likes = new Set(); friends = new Set(); pls = []; people = []; ytSaved = []; inv = []; outg = new Set(); ytLoaded = false; plLoaded = false;
   if (user) {
     renderAvatar(); saveUser();
     const take = (set) => snap => { set(snap.docs.map(d => ({ id: d.id, ...d.data() }))); renderAll(); };
@@ -407,9 +412,9 @@ onAuthStateChanged(auth, user => {
     unsubs.push(onSnapshot(query(collection(db, "friends"), where("a", "==", me)), q => { friends = new Set(q.docs.map(d => d.data().b)); renderAll(); }, subErr));
     unsubs.push(onSnapshot(query(collection(db, "invites"), where("to", "==", me)), q => { inv = q.docs.map(d => ({ id: d.id, ...d.data() })); renderAll(); }, subErr));
     unsubs.push(onSnapshot(query(collection(db, "invites"), where("from", "==", me)), q => { outg = new Set(q.docs.map(d => d.data().to)); renderAll(); }, subErr));
-    unsubs.push(onSnapshot(query(collection(db, "playlists"), where("uid", "==", me)), q => { pls = q.docs.map(d => ({ id: d.id, ...d.data() })); renderAll(); }, subErr));
+    unsubs.push(onSnapshot(query(collection(db, "playlists"), where("uid", "==", me)), q => { pls = q.docs.map(d => ({ id: d.id, ...d.data() })); plLoaded = true; renderAll(); }, subErr));
     unsubs.push(onSnapshot(query(collection(db, "ytsaved"), where("uid", "==", me)), q => { ytSaved = q.docs.map(d => { const x = d.data(); if (x.src === "jamendo") return { id: "jm:" + x.videoId, jm: x.videoId, ext: true, url: x.url, title: x.title, artist: x.channel, cover: x.thumb, by: x.by || "Openverse", uid: me, visibility: "private", createdAt: x.createdAt };
-      return { id: "yt:" + x.videoId, yt: x.videoId, ext: true, title: x.title, artist: x.channel, cover: x.thumb, by: "YouTube", uid: me, visibility: "private", createdAt: x.createdAt }; }); renderAll(); }, subErr));
+      return { id: "yt:" + x.videoId, yt: x.videoId, ext: true, title: x.title, artist: x.channel, cover: x.thumb, by: "YouTube", uid: me, visibility: "private", createdAt: x.createdAt }; }); ytLoaded = true; renderAll(); }, subErr));
     getDoc(doc(db, "admins", me)).then(d => {
       if (!d.exists() || !auth.currentUser || auth.currentUser.uid !== me) return;
       isAdmin = true;
@@ -455,7 +460,7 @@ $("up").onclick = async () => {
 };
 
 /* ---------- Render ---------- */
-function renderAll() { renderMain(); renderSide(); renderInv(); renderPls(); renderPeople(); renderNP(); renderMod(); renderBanner(); if ($("smenu").open) renderMenu(); }
+function renderAll() { renderMain(); renderSide(); renderInv(); renderPls(); renderPeople(); renderNP(); renderMod(); renderBanner(); healGhosts(); if ($("smenu").open) renderMenu(); }
 function renderMain() {
   const term = $("q").value.trim().toLowerCase(), uid = auth.currentUser?.uid;
   const T = { all: "Herkese açık şarkılar", mine: "Benim şarkılarım", likes: "Sevilenler", users: "Kullanıcılar", yt: "YouTube", jm: "Ücretsiz müzik", mod: "Moderasyon", days: "Özel günler", fr: "Arkadaşların şarkıları" };
@@ -909,6 +914,36 @@ async function loadUsers() {
 }
 function openProfile(x) { profile = { id: x.id, name: x.name || "kullanıcı" }; $("q").value = ""; people = []; setChip("u:" + x.id); }
 const dec = h => { const t = document.createElement("textarea"); t.innerHTML = h; return t.value; };
+let ytLoaded = false, plLoaded = false, healing = false;
+const triedGhosts = new Set();
+// Older entries in playlists whose song data was never saved are looked up again and saved.
+async function healGhosts() {
+  if (healing || !ytLoaded || !plLoaded || !auth.currentUser) return;
+  const have = new Set(ytSaved.map(x => x.id));
+  const ghosts = [...new Set(pls.flatMap(p => p.songIds || []).filter(id => /^(yt|jm):/.test(id) && !have.has(id) && !triedGhosts.has(id)))];
+  if (!ghosts.length) return;
+  ghosts.forEach(id => triedGhosts.add(id));
+  healing = true;
+  const me = auth.currentUser.uid;
+  try {
+    const yt = ghosts.filter(id => id.startsWith("yt:")).map(id => id.slice(3));
+    for (let i = 0; i < yt.length; i += 50) {
+      const r = await fetch("https://www.googleapis.com/youtube/v3/videos?part=snippet&id=" + yt.slice(i, i + 50).join(",") + "&key=" + YT_KEY), j = await r.json();
+      for (const v of j.items || []) {
+        const th = v.snippet.thumbnails;
+        await setDoc(doc(db, "ytsaved", me + "_" + v.id), { uid: me, videoId: v.id, src: "yt", by: "", url: "", title: dec(v.snippet.title), channel: dec(v.snippet.channelTitle), thumb: (th.medium || th.default || {}).url || "", createdAt: serverTimestamp() });
+      }
+    }
+    for (const id of ghosts.filter(g => g.startsWith("jm:"))) {
+      const r = await fetch("https://api.openverse.org/v1/audio/" + id.slice(3) + "/");
+      if (!r.ok) continue;
+      const i = await r.json();
+      if (!i.url) continue;
+      await setDoc(doc(db, "ytsaved", me + "_jm" + i.id), { uid: me, videoId: i.id, src: "jamendo", by: i.source || "Openverse", url: i.url.replace(/^http:/, "https:"), title: i.title || "Adsız", channel: i.creator || "Bilinmeyen sanatçı", thumb: i.thumbnail || "", createdAt: serverTimestamp() });
+    }
+  } catch (e) { /* will try again next session */ }
+  healing = false;
+}
 const ensure = s => (s.ext && !ytSaved.some(x => x.id === s.id)) ? setDoc(doc(db, "ytsaved", auth.currentUser.uid + "_" + (s.jm ? "jm" + s.jm : s.yt)), { uid: auth.currentUser.uid, videoId: s.jm || s.yt, src: s.jm ? "jamendo" : "yt", by: s.by || "", url: s.url || "", title: s.title, channel: s.artist, thumb: s.cover || "", createdAt: serverTimestamp() }) : Promise.resolve();
 async function ytSearch() {
   const t = $("ytq").value.trim(); if (!t) return;
